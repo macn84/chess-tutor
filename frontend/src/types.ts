@@ -104,6 +104,8 @@ export interface GameFilter {
   min_opponent_rating: number | null;
   max_opponent_rating: number | null;
   max_games: 5 | 25 | 50 | 100 | 200;
+  /** Skip own moves played with this many seconds or fewer on the clock (0 = off). */
+  ignore_last_seconds: number;
 }
 
 /** A game fetched from Chess.com (includes PGN for analysis). */

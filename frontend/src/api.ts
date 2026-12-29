@@ -111,11 +111,12 @@ export async function fetchPlayerGames(
 /** Start a background batch analysis job. Returns the job_id. */
 export async function startAnalysisJob(
   games: FetchedGame[],
+  ignoreLastSeconds = 0,
 ): Promise<{ job_id: string; total: number }> {
   const res = await fetch('/api/games/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ games }),
+    body: JSON.stringify({ games, ignore_last_seconds: ignoreLastSeconds }),
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))

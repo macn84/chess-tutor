@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import io
 import re
 from datetime import date
 from typing import Literal
 
+import chess.pgn
 import requests
 
 _HEADERS = {"User-Agent": "chess-tutor/1.0 (github.com/local)"}
@@ -117,6 +119,30 @@ def _extract_eco(pgn: str) -> tuple[str, str]:
     return eco, name or eco_url_name
 
 
+def _extract_clocks(pgn: str) -> list[float | None]:
+    """Return the mover's remaining clock (seconds) after each half-move.
+
+    Chess.com embeds ``{[%clk H:MM:SS.s]}`` comments in the PGN movetext;
+    python-chess parses them via ``node.clock()``. The list is indexed by
+    half-move (index 0 = White's first move). Entries are ``None`` where a
+    move carries no clock annotation (e.g. daily games), and the list is
+    empty if the PGN cannot be parsed.
+
+    Args:
+        pgn: Full PGN text of a single game.
+
+    Returns:
+        List of remaining seconds (or None) per half-move.
+    """
+    try:
+        game = chess.pgn.read_game(io.StringIO(pgn))
+    except Exception:
+        return []
+    if game is None:
+        return []
+    return [node.clock() for node in game.mainline()]
+
+
 def fetch_games(
     username: str,
     start_date: date,
@@ -135,7 +161,8 @@ def fetch_games(
     Returns a list of game summary dicts, each containing:
         url, pgn, time_class, color, result, termination, rated,
         eco, opening_name, white_username, black_username,
-        white_rating, black_rating, opponent_rating, end_time
+        white_rating, black_rating, opponent_rating, end_time,
+        time_control, clocks (remaining seconds per half-move, or None)
     """
     months = _month_range(start_date, end_date)
     raw_games: list[dict] = []
@@ -206,6 +233,10 @@ def fetch_games(
             "opponent_rating": opp_rating,
             "end_time": g.get("end_time", 0),
             "accuracies": g.get("accuracies"),
+            # Raw Chess.com time control string, e.g. "60" or "180+2"
+            "time_control": g.get("time_control", ""),
+            # Per-half-move remaining clock, parsed from [%clk] PGN comments
+            "clocks": _extract_clocks(g.get("pgn", "")),
         })
 
         if len(filtered) >= max_games:

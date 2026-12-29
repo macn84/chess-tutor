@@ -363,6 +363,8 @@ def api_games_analyze():
 
     Request body (JSON):
         games (list): Game dicts as returned by /api/games/fetch (must include pgn).
+        ignore_last_seconds (float, optional): Skip the player's moves made with
+            this many seconds or fewer on the clock (default 0 = analyse all).
 
     Username is read from the ``CHESS_COM_USERNAME`` environment variable.
 
@@ -380,6 +382,13 @@ def api_games_analyze():
     if len(games) > 200:
         return jsonify({"error": "maximum 200 games per analysis"}), 400
 
+    try:
+        ignore_last_seconds = float(data.get("ignore_last_seconds", 0) or 0)
+    except (ValueError, TypeError):
+        return jsonify({"error": "ignore_last_seconds must be a number"}), 400
+    if ignore_last_seconds < 0:
+        return jsonify({"error": "ignore_last_seconds must be >= 0"}), 400
+
     job_id = str(uuid.uuid4())
     job: dict = {
         "status": "running",
@@ -393,7 +402,9 @@ def api_games_analyze():
 
     def _run():
         try:
-            game_analyzer.analyze_games(games, username, job, job_id)
+            game_analyzer.analyze_games(
+                games, username, job, job_id, ignore_last_seconds
+            )
             # After analysis, build patterns and insights and attach to job
             analyzed = job.get("analyzed_games", [])
             patterns = pattern_detector.detect_patterns(analyzed, username)

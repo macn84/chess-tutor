@@ -87,7 +87,7 @@ export function useGameAnalysis(): [GameAnalysisState, GameAnalysisActions] {
       // --- Phase 2: Start analysis job ---
       let jobId: string
       try {
-        const res = await startAnalysisJob(games)
+        const res = await startAnalysisJob(games, filter.ignore_last_seconds)
         jobId = res.job_id
       } catch (err) {
         setState((s) => ({
