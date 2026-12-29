@@ -78,12 +78,21 @@ def analyze_games(
     username: str,
     job_store: dict,
     job_id: str,
+    ignore_last_seconds: float = 0,
 ) -> None:
     """Analyze all games and write results into job_store[job_id].
 
     Runs in a background thread. Updates progress as it goes.
     Each game dict must have at least 'pgn', 'url', 'color', 'result',
     'eco', 'opening_name'.
+
+    Args:
+        games: Game summary dicts from the fetcher.
+        username: Chess.com username being analysed.
+        job_store: Mutable dict updated with progress/results.
+        job_id: Job identifier (kept for API compatibility).
+        ignore_last_seconds: Skip the player's moves made with this many
+            seconds (or fewer) left on their clock. 0 disables the filter.
     """
     total = len(games)
     analyzed: list[dict] = []
@@ -97,7 +106,9 @@ def analyze_games(
             continue
 
         try:
-            game_result = _analyze_single_game(game_summary, username)
+            game_result = _analyze_single_game(
+                game_summary, username, ignore_last_seconds
+            )
             analyzed.append(game_result)
         except Exception:
             # Skip games that fail (corrupted PGN, engine error, etc.)
@@ -110,8 +121,22 @@ def analyze_games(
     })
 
 
-def _analyze_single_game(game_summary: dict, username: str) -> dict:
-    """Walk one game, detect errors, return structured analysis."""
+def _analyze_single_game(
+    game_summary: dict, username: str, ignore_last_seconds: float = 0
+) -> dict:
+    """Walk one game, detect errors, return structured analysis.
+
+    Args:
+        game_summary: Game dict containing at least ``pgn`` and ``color``.
+        username: Chess.com username (unused here, kept for symmetry).
+        ignore_last_seconds: Player moves played with a remaining clock of
+            this many seconds or fewer are not evaluated, so time-scramble
+            blunders (typical in bullet) don't pollute the stats. Moves with
+            no clock annotation are never ignored.
+
+    Returns:
+        Structured analysis dict, including ``ignored_moves``.
+    """
     pgn_text = game_summary["pgn"]
     game = chess.pgn.read_game(io.StringIO(pgn_text))
     if game is None:
@@ -140,6 +165,7 @@ def _analyze_single_game(game_summary: dict, username: str) -> dict:
     phase_mistakes: dict[str, int] = {"opening": 0, "middlegame": 0, "endgame": 0}
     total_cp_loss = 0
     move_count = 0
+    ignored_moves = 0
 
     eval_before: int | None = None
 
@@ -152,6 +178,19 @@ def _analyze_single_game(game_summary: dict, username: str) -> dict:
         if mover == player_color:
             if eval_before is None:
                 eval_before = _eval_fen(board.fen(), _FAST_SEC)
+
+            # Remaining clock of the mover after this move (None if absent)
+            clock = node.clock()
+            if (
+                ignore_last_seconds > 0
+                and clock is not None
+                and clock <= ignore_last_seconds
+            ):
+                # Time-scramble move: advance the board but skip evaluation
+                board.push(move)
+                ignored_moves += 1
+                eval_before = None
+                continue
 
             san = board.san(move)
             board.push(move)
@@ -186,6 +225,7 @@ def _analyze_single_game(game_summary: dict, username: str) -> dict:
                         "best_move_san": best_info[0] if best_info else "",
                         "best_pv_san": best_info[1] if best_info else [],
                         "cp_loss": loss,
+                        "clock_seconds": clock,
                         "fen_before": board.fen(),  # after the move (for display)
                     })
 
@@ -215,4 +255,5 @@ def _analyze_single_game(game_summary: dict, username: str) -> dict:
         "phase_mistakes": phase_mistakes,
         "avg_cp_loss": avg_cp_loss,
         "total_moves_analyzed": move_count,
+        "ignored_moves": ignored_moves,
     }

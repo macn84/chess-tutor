@@ -16,6 +16,18 @@ fi
 source "$VENV/bin/activate"
 pip install -q -r "$SCRIPT_DIR/requirements.txt"
 
+# Register cleanup before any background process starts, so a failure
+# (set -e) or Ctrl+C during startup — e.g. in npm install — still stops
+# Flask instead of leaving it orphaned and holding port 5000.
+FLASK_PID=""
+VITE_PID=""
+cleanup() {
+    echo "Shutting down..."
+    kill $FLASK_PID $VITE_PID 2>/dev/null || true
+    deactivate 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
 # Start Flask backend
 cd "$SCRIPT_DIR/backend"
 python app.py &
@@ -33,12 +45,5 @@ echo "  Frontend: http://localhost:5173"
 echo "  Backend:  http://localhost:5000"
 echo ""
 echo "Press Ctrl+C to stop."
-
-cleanup() {
-    echo "Shutting down..."
-    kill $FLASK_PID $VITE_PID 2>/dev/null || true
-    deactivate 2>/dev/null || true
-}
-trap cleanup EXIT INT TERM
 
 wait $FLASK_PID $VITE_PID

@@ -188,3 +188,43 @@ class TestAnalyzeGames:
             analyze_games([_GAME_SUMMARY, _GAME_SUMMARY], "testuser", job, "fake-id")
 
         assert job["progress"] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# ignore_last_seconds (clock-based filtering)
+# ---------------------------------------------------------------------------
+
+_CLOCK_PGN = """\
+[Event "Test"]
+[White "testuser"]
+[Black "opponent"]
+[Result "1-0"]
+
+1. e4 {[%clk 0:00:50.0]} 1... c5 {[%clk 0:00:50.0]} 2. Nf3 {[%clk 0:00:05.0]} 1-0
+"""
+
+
+class TestIgnoreLastSeconds:
+    """Moves played with a low clock are skipped when the filter is on."""
+
+    _FLAT = [{"score_cp": 0, "san": "e4", "uci": "e2e4", "pv_san": ["e4"]}]
+
+    def test_disabled_counts_all_player_moves(self):
+        with patch("engine_manager.analyze", return_value=self._FLAT):
+            result = _analyze_single_game({**_GAME_SUMMARY, "pgn": _CLOCK_PGN}, "testuser", 0)
+        assert result["total_moves_analyzed"] == 2
+        assert result["ignored_moves"] == 0
+
+    def test_low_clock_move_is_ignored(self):
+        with patch("engine_manager.analyze", return_value=self._FLAT):
+            result = _analyze_single_game({**_GAME_SUMMARY, "pgn": _CLOCK_PGN}, "testuser", 10)
+        # Nf3 was played with 5s left -> ignored; e4 (50s) still counted
+        assert result["total_moves_analyzed"] == 1
+        assert result["ignored_moves"] == 1
+
+    def test_missing_clock_never_ignored(self):
+        # _MINIMAL_PGN has no [%clk] annotations
+        with patch("engine_manager.analyze", return_value=self._FLAT):
+            result = _analyze_single_game(_GAME_SUMMARY, "testuser", 10)
+        assert result["total_moves_analyzed"] == 2
+        assert result["ignored_moves"] == 0

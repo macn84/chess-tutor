@@ -11,6 +11,7 @@ import pytest
 import requests as req
 
 from game_fetcher import (
+    _extract_clocks,
     _month_range,
     _parse_result,
     _parse_color,
@@ -219,3 +220,15 @@ class TestFetchGames:
         with patch("requests.get", return_value=_mock_get([])) as mock_get:
             fetch_games("Alice", date(2024, 1, 1), date(2024, 3, 31))
         assert mock_get.call_count == 3
+
+
+class TestExtractClocks:
+    def test_parses_clk_comments(self):
+        pgn = '[Event "x"]\n\n1. e4 {[%clk 0:01:00]} 1... c5 {[%clk 0:00:59.5]} *'
+        assert _extract_clocks(pgn) == [60.0, 59.5]
+
+    def test_missing_clock_is_none(self):
+        assert _extract_clocks('[Event "x"]\n\n1. e4 c5 *') == [None, None]
+
+    def test_empty_pgn_returns_empty_list(self):
+        assert _extract_clocks("") == []

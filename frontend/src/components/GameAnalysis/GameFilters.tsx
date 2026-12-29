@@ -27,6 +27,7 @@ export function GameFilters({ onSubmit, disabled }: Props) {
   const [minOppRating, setMinOppRating] = useState('')
   const [maxOppRating, setMaxOppRating] = useState('')
   const [maxGames, setMaxGames] = useState<GameFilter['max_games']>(100)
+  const [ignoreSecs, setIgnoreSecs] = useState('0')
   const [error, setError] = useState('')
 
   function handleSubmit(e: React.FormEvent) {
@@ -53,6 +54,7 @@ export function GameFilters({ onSubmit, disabled }: Props) {
       min_opponent_rating: minOpp,
       max_opponent_rating: maxOpp,
       max_games: maxGames,
+      ignore_last_seconds: Math.max(0, parseFloat(ignoreSecs) || 0),
     })
   }
 
@@ -187,6 +189,21 @@ export function GameFilters({ onSubmit, disabled }: Props) {
               <option value={100}>100</option>
               <option value={200}>200</option>
             </select>
+          </label>
+        </div>
+
+        <div className="ga-row">
+          <label className="ga-label">
+            Ignore moves with ≤ N s on clock
+            <input
+              className="ga-input"
+              type="number"
+              value={ignoreSecs}
+              onChange={(e) => setIgnoreSecs(e.target.value)}
+              disabled={disabled}
+              min={0}
+              step={1}
+            />
           </label>
         </div>
 

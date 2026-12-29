@@ -50,7 +50,9 @@ export default function App() {
       try {
         const move = chess.move(san)
         if (move) makeMove(move.from, move.to, move.promotion)
-      } catch {}
+      } catch {
+        // Illegal or unparseable SAN: ignore the click rather than crash the UI
+      }
     },
     [state.fen, makeMove],
   )
